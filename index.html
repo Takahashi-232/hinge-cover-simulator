@@ -1,0 +1,501 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>ヒンジカバー開閉速度シミュレーター</title>
+<meta name="claude:search" content="ヒンジで開くフタやカバーの開閉時の角速度と先端速度を計算するシミュレーター。開き側と閉じ側を選べる。質量、寸法、ダンパー、ばね、摩擦を変えると側面図のアニメーションとグラフが更新される。目標の衝突速度に必要なダンパー係数も求められる。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: 左に条件入力、右に側面図・結果・グラフ。狭い画面では縦積み */
+:root{--bg:#eef2f4;--panel:#fff;--fg:#16252e;--mute:#566873;--line:#cdd8de;--acc:#0b6e8f;--hot:#c4501b;--ref:#8a9aa4;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f171c;--panel:#17222a;--fg:#e3ecf0;--mute:#98abb6;--line:#2c3d47;--acc:#4fbbdc;--hot:#f08a55;--ref:#647882;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f171c;--panel:#17222a;--fg:#e3ecf0;--mute:#98abb6;--line:#2c3d47;--acc:#4fbbdc;--hot:#f08a55;--ref:#647882;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1100px;margin:auto}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:14px;margin:0 0 10px}
+p{margin:0;color:var(--mute)}
+.grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+@media(max-width:780px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px}
+.f[hidden]{display:none}
+.f{display:grid;grid-template-columns:1fr 92px;gap:2px 8px;align-items:center;margin-bottom:8px}
+.f input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc)}
+input,select,button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 8px;max-width:100%}
+input[type=number]{width:100%;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{padding:0;border:0}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.res div{border-left:1px solid var(--line);padding-left:10px}
+.res b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.res span,small{color:var(--mute);font-size:12px}
+.res .main b{color:var(--hot)}
+#status{margin-bottom:10px;color:var(--fg);font-weight:700}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}
+svg text{fill:var(--mute);font-size:11px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--acc)}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap">
+
+<style id="tech-art-green-mobile">
+/* Tech-Art Lab 配色とモバイル表示。計算ロジックは変更しない */
+:root{--bg:#F4F8F2;--panel:#ffffff;--fg:#172616;--mute:#536650;--line:#cad7c5;--acc:#518222;--hot:#bd5c23;--ref:#82947b;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#F4F8F2;--panel:#ffffff;--fg:#172616;--mute:#536650;--line:#cad7c5;--acc:#518222;--hot:#bd5c23;--ref:#82947b;color-scheme:light}}
+body{background:var(--bg);color:var(--fg)}
+button:hover{border-color:var(--acc)}
+@media(max-width:780px){
+  body{padding:12px 10px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));font-size:14px}
+  main{width:100%;max-width:100%;min-width:0}
+  .grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .col{min-width:0;gap:12px}
+  section{min-width:0;padding:12px;overflow-wrap:anywhere}
+  .f{grid-template-columns:minmax(0,1fr) 90px;gap:4px 6px}
+  .row{gap:6px}
+  input,select,button{min-width:0}
+  svg{max-width:100%}
+  table{max-width:100%}
+  h1{font-size:20px}
+}
+@media(max-width:380px){.f{grid-template-columns:minmax(0,1fr) 78px}.res{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}}
+</style>
+<main>
+<h1>ヒンジカバー開閉速度シミュレーター</h1>
+<p>カバーが開く、または閉じるときの動きと、ストッパーに当たる瞬間の速度を計算します。</p>
+<div class="grid">
+<div class="col">
+<section>
+<h2>条件</h2>
+<div class="row" style="margin-bottom:10px"><label for="dir">動作</label><select id="dir"><option value="close">閉じ側</option><option value="open">開き側</option></select><label for="preset">条件選択</label><select id="preset"></select></div>
+<div id="inputs"></div>
+</section>
+<section>
+<h2>ダンパー特性</h2>
+<label><input type="checkbox" id="damp"> ダンパーを使う</label>
+<table style="width:100%;border-spacing:4px;margin:6px -4px">
+<thead><tr><th></th><th><small>回転速度 (rpm)</small></th><th><small>トルク (N·m)</small></th></tr></thead>
+<tbody id="points"></tbody></table>
+<div class="row" style="margin-bottom:6px"><label for="dmode">ダンパーの作動方向</label><select id="dmode"><option value="both">開閉の両方向</option><option value="close">閉じ側のみ</option><option value="open">開き側のみ</option></select></div>
+<div class="row"><label for="mode">近似曲線</label><select id="mode"><option value="quad">2次曲線(3点を通る)</option><option value="lin">直線(最小二乗)</option></select></div>
+<p id="eq" style="margin-top:6px;font-variant-numeric:tabular-nums"></p>
+<p id="warn" role="status" style="color:var(--hot)"></p>
+<svg id="curve" viewBox="0 0 320 230" role="img" aria-label="ダンパーの速度特性グラフ"></svg>
+<small>● 入力した3点　実線は入力範囲内、破線は範囲外の推定です。◆ はアニメーション中の動作点です。</small>
+</section>
+<section>
+<h2>ねじりコイルばね</h2>
+<label><input type="checkbox" id="spring"> ばねを使う</label>
+<div class="f" style="margin-top:8px"><label for="sb">作用点の長さ(腕がコイルから出る点→作用点)(mm)</label><input type="number" id="sb" min="1" step="5"></div>
+<div class="f"><label for="sr">コイル半径 (mm)</label><input type="number" id="sr" min="1" step="1"></div>
+<div class="f"><label for="Po">開き角時の荷重 (N)</label><input type="number" id="Po" min="0" step="0.5"></div>
+<div class="f"><label for="Pc">閉じ角時の荷重 (N)</label><input type="number" id="Pc" min="0" step="0.5"></div>
+<p id="springEq" style="font-variant-numeric:tabular-nums"></p>
+<p id="springWarn" role="status" style="color:var(--hot)"></p>
+<svg id="load" viewBox="0 0 320 230" role="img" aria-label="ばね荷重のグラフ"></svg>
+<small>実線はばね荷重、破線は重力を作用点の荷重に換算した値です。重力の線がばねより上の角度では、重力が閉じる向きに勝ちます。◆ は現在の角度の荷重です。</small>
+</section>
+<section>
+<h2>必要なダンパートルクを逆算</h2>
+<div class="f"><label for="target">目標の先端衝突速度 (m/s)</label><input id="target" type="number" value="0.3" min="0.01" step="0.05"></div>
+<p><small>特性の形を保ったまま、3点のトルクを同じ倍率で調整します。</small></p>
+<button id="solve">逆算して反映</button>
+<p id="solveMsg" role="status"></p>
+</section>
+</div>
+<div class="col">
+<section>
+<div id="readout" style="font-variant-numeric:tabular-nums;margin-bottom:6px"></div>
+<svg id="view" viewBox="0 0 600 380" role="img" aria-label="XY座標軸つきのカバーの側面図"></svg>
+<small>○ 重心　● 先端　座標の単位は mm、原点はヒンジです。ダンパーを使うと、ヒンジ部にロータリーダンパーを表示します。</small>
+<div class="row">
+<button id="play">一時停止</button>
+<select id="rate" aria-label="再生速度"><option value="1">等速</option><option value="0.5">0.5倍速</option><option value="0.25">0.25倍速</option><option value="0.1">0.1倍速</option></select>
+<input id="scrub" type="range" min="0" max="1000" value="0" style="flex:1;min-width:120px" aria-label="時刻">
+</div>
+</section>
+<section>
+<div id="status" role="status"></div>
+<div class="res" id="res"></div>
+<h2 style="margin:14px 0 8px">空気抵抗</h2>
+<div class="res" id="airRes"></div>
+</section>
+<section>
+<div class="row" style="justify-content:space-between;margin-bottom:6px">
+<h2 style="margin:0">グラフ</h2>
+<div class="row">
+<select id="metric" aria-label="縦軸"><option value="v">先端速度 (m/s)</option><option value="w">角速度 (°/s)</option><option value="a">角度 (°)</option><option value="air">空気抵抗トルク (N·m)</option></select>
+<button id="keep">この条件を比較用に残す</button>
+<button id="clear">比較を消す</button>
+</div></div>
+<svg id="chart" viewBox="0 0 600 260" role="img" aria-label="時間変化のグラフ"></svg>
+<small id="hover">実線が現在の条件、破線が比較用です。正の値は動作の向き(選んだ開き側・閉じ側)を示します。</small>
+<div class="row" style="margin-top:8px"><button id="copy">時系列データをCSVでコピー</button><small id="copyMsg"></small></div>
+<textarea id="csv" hidden rows="5" style="width:100%" aria-label="CSVデータ"></textarea>
+</section>
+<section>
+<h2>計算モデル</h2>
+<p>閉じ側: I·(dω/dt) = 重力 − ばね − ダンパー − 摩擦 − 空気抵抗<br>開き側: I·(dω/dt) = ばね + 操作力 − 重力 − ダンパー − 摩擦 − 空気抵抗</p>
+<details><summary>式と前提を表示</summary>
+<p>θは水平を0°とした角度(閉じ角は−90°以上、開き角未満で設定)、ωは選んだ動作の向きを正とする角速度です。閉じ側は開き角から、開き側は閉じ角から始まります。<br>開き側の操作力は、先端にカバーと直角の一定の力を、閉じ角から「止める角度」までの間だけ加えると仮定します。一度「止める角度」を超えると、戻っても力は加えません。自重などで閉じ角まで戻る場合は、閉じる動きと衝突まで計算します。</p>
+<p>座標: ヒンジが原点(0,0)、Xは0°のカバーの先端方向が正、Yは上が正<br>角度θのときの重心のX座標: x = X·cosθ − Y·sinθ(X、Yは0°の状態の重心座標)<br>重力トルク: m·g·x / 慣性モーメント: I = m(L²/12 + X² + Y²)(重心まわりは長さLの均一な板で近似)</p>
+<p>ねじりコイルばね: トルク = P(θ)×作用点の長さ。作用点の長さは、腕がコイルから出る点から作用点まで。荷重は腕に直角で、作用点はヒンジから √(長さ²+コイル半径²) のカバー上。P(θ)は閉じ角時と開き角時の荷重を直線補間(開く向きに作用。コイル軸はヒンジ軸と仮定。コイル内の摩擦は摩擦トルクに含めてください)<br>ダンパー: 入力した特性 T(n)、n = ω×30/π [rpm](作動開始角以下でのみ、両回転方向に同じ特性)<br>2次曲線は3点を通り、低速側は0rpmまで同じ曲線を延長、点3より高速は端の傾きで延長。直線は最小二乗近似。0rpmのトルクは静止中も抵抗として働く</p>
+<p>空気抵抗: ρ·Cd·W·L⁴·ω|ω| / 8(ρ=1.2、Cd=1.2)</p>
+<p>ヒンジ軸は水平、カバーは剛体としています。端部のすき間の空気圧縮やダンパーの温度特性は含みません。設計値は実機の測定で確認してください。初期値は説明用の仮定です。</p>
+</details>
+</section>
+</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// key, label, min, max, step
+const F=[['m','質量 m (kg)',0.05,20,0.05],['L','長さ(ヒンジ→先端)L (mm)',50,1500,5],['W','幅 W (mm)',50,2000,5],['gx','重心 X(0°の状態)(mm)',-500,1500,5],['gy','重心 Y(0°の状態)(mm)',-500,500,5],['a0','開き角(°)',5,180,1],['a1','閉じ角(°)',-90,175,1],['w0','初速(動作の向き)(°/s)',0,720,5],['Fh','開く操作力・先端(N)',0,200,0.5],['Fb','操作力を止める角度(°)',-90,180,1],['ad','ダンパー作動開始角 (°)',-90,180,1],['Tf','摩擦トルク (N·m)',0,20,0.01],['e','はね返り係数 (0〜1)',0,0.9,0.05]];
+const base={m:1,L:450,W:380,gx:225,gy:0,a0:85,a1:0,w0:0,open:false,Fh:7,Fb:180,dmode:'both',damp:false,mode:'quad',n1:5,T1:1,n2:10,T2:1.8,n3:20,T3:3,ad:180,spring:false,sb:100,sr:10,Po:0.5,Pc:12,Tf:0.05,e:0.2};
+// 条件選択はダンパーとばねの有無だけを切り替え、入力した値は保持する
+const P=['カバー(フリー)','カバー(ダンパー付き)','カバー(ばね付き)','カバー(ダンパー+ばね付き)'];
+const kind=()=>(p.damp?1:0)+(p.spring?2:0);
+let p={...base},cur,ref=null,t=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+P.forEach((x,i)=>$('preset').add(new Option(x,i)));
+F.forEach(([key,label,min,max,step])=>{
+  const d=document.createElement('div');d.className='f';
+  d.innerHTML=`<label for="n_${key}">${label}</label><input type="number" id="n_${key}" min="${min}" max="${max}" step="${step}"><input type="range" id="r_${key}" min="${min}" max="${max}" step="${step}" aria-label="${label}">`;
+  $('inputs').append(d);
+  for(const pre of ['n_','r_'])$(pre+key).addEventListener('input',ev=>{
+    const v=parseFloat(ev.target.value);if(!isFinite(v))return;
+    p[key]=Math.min(max,Math.max(min,v));
+    $((pre==='n_'?'r_':'n_')+key).value=p[key];update();
+  });
+});
+for(const i of [1,2,3]){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<th style="white-space:nowrap"><small>点${i}</small></th><td><input type="number" id="n${i}" min="0" step="1" aria-label="点${i}の回転速度 rpm"></td><td><input type="number" id="T${i}" min="0" step="0.05" aria-label="点${i}のトルク N·m"></td>`;
+  $('points').append(tr);
+  for(const k of ['n'+i,'T'+i])$(k).addEventListener('input',e=>{p[k]=parseFloat(e.target.value);update()});
+}
+for(const k of ['sb','sr','Po','Pc'])$(k).addEventListener('input',e=>{p[k]=parseFloat(e.target.value);update()});
+$('spring').onchange=e=>{p.spring=e.target.checked;sync();update()};
+$('dir').onchange=e=>{p.open=e.target.value==='open';sync();update()};
+$('dmode').onchange=e=>{p.dmode=e.target.value;update()};
+$('damp').onchange=e=>{p.damp=e.target.checked;sync();update()};
+$('mode').onchange=e=>{p.mode=e.target.value;update()};
+function sync(){
+  F.forEach(([k])=>{$('n_'+k).value=p[k];$('r_'+k).value=p[k]});
+  $('dir').value=p.open?'open':'close';for(const k of ['Fh','Fb'])$('n_'+k).parentElement.hidden=!p.open;
+  ['n1','n2','n3','T1','T2','T3','mode','dmode'].forEach(k=>$(k).value=p[k]);$('damp').checked=p.damp;
+  ['sb','sr','Po','Pc'].forEach(k=>$(k).value=p[k]);$('spring').checked=p.spring;
+  $('preset').value=kind();
+}
+// ねじりコイルばね: 作用点の荷重を開き角と閉じ角の間で直線補間
+const load=(q,a)=>Math.max(0,q.Pc+(q.Po-q.Pc)*(a-q.a1)/(q.a0-q.a1));
+const springError=q=>q.spring&&!(q.sb>0&&q.sr>0&&q.Po>=0&&q.Pc>=0)?'作用点の長さとコイル半径は正の値、荷重は0以上で入力してください。':'';
+// 空気抵抗トルク = airK × ω²(ω: rad/s)
+const airK=q=>1.2*1.2*(q.W/1000)*(q.L/1000)**4/8;
+// 3点からトルク関数 T(rpm) を作る
+function fit(q){
+  const x=[q.n1,q.n2,q.n3],y=[q.T1,q.T2,q.T3];
+  if(![...x,...y].every(Number.isFinite)||!(x[0]>0&&x[1]>x[0]&&x[2]>x[1]))return{error:'回転速度は 0 < 点1 < 点2 < 点3 になるように入力してください。'};
+  if(!(y[0]>0&&y[1]>=y[0]&&y[2]>=y[1]))return{error:'トルクは正の値で、回転速度が上がるほど同じか大きくなるように入力してください。'};
+  const at0=v=>v<0?'延長すると0rpm付近でトルクが負になるため、0 N·mとして計算します。':'';
+  const sg=v=>(v<0?' − ':' + ')+Math.abs(v).toPrecision(3);
+  if(q.mode==='lin'){
+    const mx=(x[0]+x[1]+x[2])/3,my=(y[0]+y[1]+y[2])/3;
+    const B=x.reduce((t,v,i)=>t+(v-mx)*(y[i]-my),0)/x.reduce((t,v)=>t+(v-mx)**2,0),C=my-B*mx;
+    return{T:n=>Math.max(0,B*n+C),eq:`T = ${B.toPrecision(3)}·n${sg(C)}`,warn:at0(C)};
+  }
+  const d1=(y[1]-y[0])/(x[1]-x[0]),d2=(y[2]-y[1])/(x[2]-x[1]),A=(d2-d1)/(x[2]-x[0]),B=d1-A*(x[0]+x[1]),C=y[0]-B*x[0]-A*x[0]*x[0];
+  const Q=n=>A*n*n+B*n+C,slope=Math.max(0,2*A*x[2]+B);
+  // 点3より低速は0rpmまで2次曲線をそのまま延長、点3より高速は端の傾きで直線延長
+  const T=n=>n>x[2]?y[2]+slope*(n-x[2]):Math.max(0,Q(n));
+  const warn=Math.min(B,2*A*x[2]+B)<-1e-12?'2次曲線が途中で下がっています。点の値を確認するか、直線を選んでください。':at0(C);
+  return{T,eq:`T = ${A.toPrecision(3)}·n²${sg(B)}·n${sg(C)}`,warn};
+}
+// 操作力が加わる角度か
+const pushing=(q,a)=>a>=q.a1-1e-6&&a<=q.Fb+1e-6;
+// ダンパーが効く向きか(closing: 閉じる向きに動くとき true)
+const works=(q,closing)=>q.dmode==='both'||q.dmode===(closing?'close':'open');
+function sim(q){
+  const g=9.80665,D=Math.PI/180,L=q.L/1000,W=q.W/1000,X=q.gx/1000,Y=q.gy/1000,I=q.m*(L*L/12+X*X+Y*Y);
+  const air=q.noair?0:airK(q),dt=2e-4,T=30;
+  const sg=q.open?-1:1;
+  let th=(q.open?q.a1:q.a0)*D,w=q.w0*D,time=0,hit=null,peak=0,status='timeout',bounces=0,released=false,back2=null;
+  const pts=[];let n=0;
+  const rec=()=>pts.push({t:time,a:th/D,w:w/D,v:w*L,air:air*w*w,F:q.open&&!released&&pushing(q,th/D)});
+  rec();
+  const damper=q.damp?fit(q):null;
+  if(damper&&damper.error)return{pts,hit,peak,status:'damper',I,end:0,q:{...q}};
+  if(springError(q))return{pts,hit,peak,status:'spring',I,end:0,q:{...q}};
+  if(q.a1>=q.a0)return{pts,hit,peak,status:'invalid',I,end:0,q:{...q}};
+  while(time<T){
+    if(q.open&&!released&&th/D>q.Fb+1e-6)released=true;
+    // 閉じる向きを正としたトルクを求め、動作の向きに直す
+    const drive=sg*(q.m*g*(X*Math.cos(th)-Y*Math.sin(th))-(q.spring?load(q,th/D)*q.sb/1000:0)-(q.open&&!released&&pushing(q,th/D)?q.Fh*L:0));
+    const on=damper&&th<=q.ad*D&&works(q,sg*(w||drive)>0),T0=on?damper.T(0):0,hold=q.Tf+T0;
+    if(w===0){
+      const atEnd=q.open?th>=q.a0*D:th<=q.a1*D,atStart=q.open?th<=q.a1*D:th>=q.a0*D;
+      if(Math.abs(drive)<=hold||(atEnd&&drive>=0)||(atStart&&drive<=0)){status=atEnd?'closed':released&&atStart?'returned':'stuck';break}
+    }
+    let nw=w+drive/I*dt;
+    const fr=hold/I*dt;
+    nw=Math.abs(nw)<=fr?0:nw-Math.sign(nw)*fr;
+    // その速度でのトルクを等価な粘性係数にして陰的に解く
+    const om=Math.abs(nw),c=on&&om>0?(damper.T(om*30/Math.PI)-T0)/om:0;
+    nw/=1+dt*(c+air*Math.abs(nw))/I;
+    w=nw;th-=sg*w*dt;time+=dt;
+    peak=Math.max(peak,w*L);
+    if(q.open?th>=q.a0*D:th<=q.a1*D){
+      th=(q.open?q.a0:q.a1)*D;
+      if(!hit)hit={t:time,w,v:w*L,E:.5*I*w*w};
+      rec();
+      const back=w*q.e;
+      if(++bounces>40){w=0;status='closed';rec();break}
+      w=back<0.08?0:-back;rec(); // 静止するか戻るかは次のステップで判定
+    }else if(q.open&&released&&th<=q.a1*D&&w<0){ // 操作力を止めたあと、閉じ角まで戻って当たる
+      th=q.a1*D;const u=-w;
+      if(!back2)back2={t:time,w:u,v:u*L,E:.5*I*u*u};
+      rec();
+      if(++bounces>40){w=0;status='returned';rec();break}
+      w=u*q.e<0.08?0:u*q.e;rec();
+    }else if(q.open?th<q.a1*D:th>q.a0*D){th=(q.open?q.a1:q.a0)*D;w=0}
+    if(++n%25===0)rec();
+  }
+  if(pts[pts.length-1].t<time)rec();
+  return{pts,hit,back:back2,peak,status,I,end:time,q:{...q}};
+}
+function update(){
+  cur=sim(p);t=0;
+  const h=cur.hit,f=(x,d=2)=>h?x.toFixed(d):'—';
+  const end=cur.pts.at(-1),rest=cur.status==='stuck'||Math.abs(end.w)<0.5;
+  const goal=p.open?'開き角':'閉じ角',verb=p.open?'開き':'閉じ';
+  $('status').textContent=cur.status==='spring'?'ばねの入力値を確認してください'
+    :cur.status==='damper'?'ダンパー特性の入力値を確認してください'
+    :cur.status==='invalid'?'閉じ角は開き角より小さい値にしてください'
+    :cur.back?(h?'開き角に当たったあと、自重で閉じ戻ります':'開き角まで届かず、自重で閉じ戻ります')
+    :cur.status==='closed'?`${verb}ます`
+    :h?(rest?`${goal}に当たったあと、角度 ${end.a.toFixed(1)}° で静止します`:`${goal}に到達しますが、30秒以内には静止しません`)
+    :rest?`${goal}まで届きません(角度 ${end.a.toFixed(1)}° 付近で静止)`:`30秒以内には${goal}に届きません`;
+  $('res').innerHTML=[['先端の衝突速度',f(h&&h.v),'m/s','main'],['衝突時の角速度',f(h&&h.w*180/Math.PI,0),'°/s'],[p.open?'開くまでの時間':'閉じるまでの時間',f(h&&h.t),'秒'],['最大先端速度',cur.peak.toFixed(2),'m/s'],['衝突エネルギー',f(h&&h.E,3),'J'],['慣性モーメント',cur.I.toFixed(3),'kg·m²']].map(([a,b,u,c])=>`<div class="${c||''}"><span>${a}</span><b>${b}</b><span>${u}</span></div>`).join('');
+  // 空気抵抗の結果と、空気抵抗を除いた場合との比較
+  const ok=cur.end>0,K=airK(p),rad=Math.PI/180;
+  const tmax=ok?Math.max(...cur.pts.map(q=>K*(q.w*rad)**2)):null;
+  const am=cur.back||h,na=ok?sim({...p,noair:true}):null,nm=na&&(cur.back?na.back:na.hit);
+  const thit=am?K*am.w**2:null,no=nm||null;
+  const n=(x,d)=>x==null?'—':x.toFixed(d);
+  $('airRes').innerHTML=[['最大の空気抵抗トルク',n(tmax,3),'N·m'],['衝突時の空気抵抗トルク',n(thit,3),'N·m'],['空気抵抗なしの衝突速度',n(no&&no.v,3),'m/s'],['空気抵抗による速度低下',am&&no?(no.v-am.v).toFixed(3):'—',am&&no&&no.v>0?`m/s(${((no.v-am.v)/no.v*100).toFixed(1)} %)`:'m/s']].map(([a,b,u])=>`<div><span>${a}</span><b>${b}</b><span>${u}</span></div>`).join('');
+  if(p.open&&p.Fb<=p.a1)$('status').textContent+='(操作力を止める角度は、閉じ角より大きくしてください)';
+  const bk=cur.back;
+  if(bk)$('res').innerHTML=[['閉じ戻りの衝突速度',bk.v.toFixed(2),'m/s','main'],['閉じ戻りの衝突角速度',(bk.w*180/Math.PI).toFixed(0),'°/s'],['閉じ戻るまでの時間',bk.t.toFixed(2),'秒'],['閉じ戻りの衝突エネルギー',bk.E.toFixed(3),'J']].map(([a,b,u,c])=>`<div class="${c||''}"><span>${a}</span><b>${b}</b><span>${u}</span></div>`).join('')+$('res').innerHTML.replace('class="main"','class=""').replace('先端の衝突速度','開き角への衝突速度').replace('>衝突時の角速度','>開き角への衝突角速度').replace('>衝突エネルギー','>開き角への衝突エネルギー');
+  $('solveMsg').textContent='';$('csv').hidden=true;$('copyMsg').textContent='';
+  curveData();loadGraph();chart();view();
+}
+function at(s,time){const a=s.pts;let lo=0,hi=a.length-1;while(lo<hi){const m=(lo+hi+1)>>1;a[m].t<=time?lo=m:hi=m-1}return a[lo]}
+// ヒンジ軸上のロータリーダンパー。内側の羽根はカバーと一緒に回る
+function damper(x,y,a){
+  const on=a<=p.ad&&works(p,!p.open),col=on?'var(--hot)':'var(--ref)';
+  const z=.3;
+  return `<g><g transform="translate(${x*(1-z)} ${y*(1-z)}) scale(${z})">
+  <circle cx="${x}" cy="${y}" r="24" fill="var(--panel)" stroke="var(--fg)" stroke-width="2"/>
+  <circle cx="${x}" cy="${y}" r="18" fill="${col}" fill-opacity=".22" stroke="${col}"/>
+  <g transform="rotate(${-a} ${x} ${y})" stroke="${col}" stroke-width="5" stroke-linecap="round"><path d="M${x-14} ${y}H${x+14}"/></g></g>
+  <text x="${x-30}" y="${y+58}" text-anchor="end" style="font-size:13px;fill:var(--fg)">ダンパー${on?'(作動中)':'(作動範囲外)'}</text>
+  </g>`;
+}
+function view(){
+  const s=at(cur,t),D=Math.PI/180;
+  const rot=(a,x,y)=>[x*Math.cos(a*D)-y*Math.sin(a*D),x*Math.sin(a*D)+y*Math.cos(a*D)];
+  // 表示範囲は全可動域から決め、XとYを同じ縮尺にする
+  let x0=0,x1=p.L,y0=-p.L*.3,y1=0;
+  const span=p.a0-p.a1,angles=Array.from({length:55},(_,i)=>p.a1+span*i/54);
+  for(const a of angles)for(const [x,y] of [rot(a,p.L,0),rot(a,p.gx,p.gy),rot(a,p.sb>0&&p.sr>0?Math.hypot(p.sb,p.sr):0,0)]){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  const pad=p.L*.12;x0-=pad;x1+=pad;y0-=pad*.5;y1+=pad;
+  const k=Math.min(540/(x1-x0),330/(y1-y0));
+  const X=x=>300+(x-(x0+x1)/2)*k,Y=y=>190-(y-(y0+y1)/2)*k,P=([x,y])=>[X(x),Y(y)];
+  const vx0=(x0+x1)/2-300/k,vx1=(x0+x1)/2+300/k,vy0=(y0+y1)/2-190/k,vy1=(y0+y1)/2+190/k;
+  const raw=70/k,m=10**Math.floor(Math.log10(raw)),step=m*[1,2,5,10].find(v=>v*m>=raw);
+  const hx=X(0),hy=Y(0);
+  let o='';
+  for(let v=Math.ceil(vx0/step)*step;v<=vx1;v+=step){const x=X(v);if(x<20||x>560)continue;
+    o+=`<line x1="${x}" x2="${x}" y1="0" y2="380" stroke="var(--line)" opacity=".5"/>`;
+    if(Math.abs(v)>step/2)o+=`<line x1="${x}" x2="${x}" y1="${hy-3}" y2="${hy+3}" stroke="var(--fg)"/><text x="${x}" y="${hy+16}" text-anchor="middle">${+v.toFixed(0)}</text>`}
+  for(let v=Math.ceil(vy0/step)*step;v<=vy1;v+=step){const y=Y(v);if(y<20||y>365)continue;
+    o+=`<line x1="0" x2="600" y1="${y}" y2="${y}" stroke="var(--line)" opacity=".5"/>`;
+    if(Math.abs(v)>step/2)o+=`<line x1="${hx-3}" x2="${hx+3}" y1="${y}" y2="${y}" stroke="var(--fg)"/><text x="${hx-7}" y="${y+4}" text-anchor="end">${+v.toFixed(0)}</text>`}
+  o+=`<line x1="0" x2="586" y1="${hy}" y2="${hy}" stroke="var(--fg)"/><path d="M596 ${hy}l-10 -4v8z" fill="var(--fg)"/>
+  <line x1="${hx}" x2="${hx}" y1="380" y2="14" stroke="var(--fg)"/><path d="M${hx} 4l-4 10h8z" fill="var(--fg)"/>
+  <text x="592" y="${hy-9}" text-anchor="end" style="font-size:14px;fill:var(--fg)">X</text>
+  <text x="${hx+9}" y="14" style="font-size:14px;fill:var(--fg)">Y</text>
+  <text x="${hx-7}" y="${hy+16}" text-anchor="end">0</text>`;
+  const tip=P(rot(s.a,p.L,0)),open=P(rot(p.a0,p.L,0)),g=rot(s.a,p.gx,p.gy),G=P(g);
+  const arc=(l,a,b)=>`M${P(rot(a,l,0))}A${l*k} ${l*k} 0 ${b-a>180?1:0} 0 ${P(rot(b,l,0))}`;
+  o+=`<line x1="${hx}" y1="${hy}" x2="${open[0]}" y2="${open[1]}" stroke="var(--ref)" stroke-dasharray="5 5"/>
+  ${p.a1!==0?`<line x1="${hx}" y1="${hy}" x2="${P(rot(p.a1,p.L,0))[0]}" y2="${P(rot(p.a1,p.L,0))[1]}" stroke="var(--hot)" stroke-dasharray="5 5"/>`:''}
+  <path d="${arc(p.L,Math.min(p.a1,p.a0),Math.max(p.a1,p.a0))}" fill="none" stroke="var(--ref)" stroke-dasharray="3 4"/>
+  ${Math.abs(s.a)>.5?`<path d="${arc(p.L*.2,Math.min(0,s.a),Math.max(0,s.a))}" fill="none" stroke="var(--acc)"/>`:''}
+  <line x1="${hx}" y1="${hy}" x2="${tip[0]}" y2="${tip[1]}" stroke="var(--acc)" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+  <line x1="${hx}" y1="${hy}" x2="${G[0]}" y2="${G[1]}" stroke="var(--fg)" stroke-dasharray="2 3"/>
+  <circle cx="${G[0]}" cy="${G[1]}" r="6" fill="var(--panel)" stroke="var(--fg)" stroke-width="2"/>
+  ${p.spring&&!springError(p)&&p.a1<p.a0?springArt(hx,hy,k,s.a):''}
+  ${p.damp?damper(hx,hy,s.a):''}
+  <circle cx="${hx}" cy="${hy}" r="${p.spring||p.damp?2.5:7}" fill="var(--fg)"/>
+  <circle cx="${tip[0]}" cy="${tip[1]}" r="6" fill="var(--hot)"/>`;
+  if(p.open&&p.Fh>0){ // 操作力が加わる範囲を先端の軌跡上に示す
+    const a=p.a1,b=Math.min(p.Fb,p.a0);
+    if(a<b)o+=`<path d="${arc(p.L,a,b)}" fill="none" stroke="var(--hot)" stroke-width="3" opacity=".45"/>`;
+  }
+  if(p.open&&p.Fh>0&&s.F){ // 先端の操作力(カバーに直角、開く向き)
+    const r=s.a*D,v=[-Math.sin(r),-Math.cos(r)],B=[tip[0]-v[0]*55,tip[1]-v[1]*55];
+    o+=`<line x1="${B[0]}" y1="${B[1]}" x2="${tip[0]-v[0]*12}" y2="${tip[1]-v[1]*12}" stroke="var(--hot)" stroke-width="2.5"/>
+    <path d="M${tip[0]-v[0]*7} ${tip[1]-v[1]*7}L${tip[0]-v[0]*19+v[1]*5} ${tip[1]-v[1]*19-v[0]*5}L${tip[0]-v[0]*19-v[1]*5} ${tip[1]-v[1]*19+v[0]*5}Z" fill="var(--hot)"/>
+    <text x="${B[0]}" y="${B[1]+14}" text-anchor="middle" style="font-size:12px;fill:var(--hot)">操作力 ${p.Fh} N</text>`;
+  }
+  $('view').innerHTML=o;
+  operating(s);
+  const sm=$('sop');if(sm&&lg)sm.setAttribute('transform',`translate(${lg.X(s.a)} ${lg.Y(load(p,s.a))})`);
+  $('readout').textContent=`時刻 ${s.t.toFixed(2)} s ／ 角度 ${s.a.toFixed(1)}° ／ 先端速度 ${s.v.toFixed(2)} m/s ／ 重心 X ${g[0].toFixed(0)}, Y ${g[1].toFixed(0)} mm ／ 空気抵抗 ${s.air.toFixed(3)} N·m`;
+  $('scrub').value=cur.end?t/cur.end*1000:0;
+  const c=$('cursor');if(c){const X=sx(t);c.setAttribute('x1',X);c.setAttribute('x2',X)}
+}
+let sx,cv,lg;
+const niceStep=v=>{const m=10**Math.floor(Math.log10(v/4));return m*[1,2,2.5,5,10].find(k=>k*m>=v/4)};
+function loadGraph(){
+  lg=null;$('load').innerHTML='';$('springEq').textContent='';
+  const err=springError(p)||(p.a1>=p.a0?'閉じ角は開き角より小さい値にしてください。':'');
+  $('springWarn').textContent=err||(p.spring&&p.Po>p.Pc?'開き角時の荷重が閉じ角時より大きくなっています。入力値を確認してください。':'');
+  if(err||!p.spring)return;
+  const b=p.sb/1000,span=p.a0-p.a1;
+  const grav=a=>9.80665*p.m*(p.gx*Math.cos(a*Math.PI/180)-p.gy*Math.sin(a*Math.PI/180))/1000/b;
+  const as=Array.from({length:91},(_,i)=>p.a1+span*i/90),gs=as.map(grav);
+  const hi=Math.max(p.Po,p.Pc,...gs,1),lo=Math.min(0,...gs),st=niceStep((hi-lo)*1.05);
+  const y0=Math.floor(lo/st)*st,y1=Math.ceil(hi*1.05/st)*st;
+  const X=a=>46+(a-p.a1)/span*262,Y=v=>188-(v-y0)/(y1-y0)*172;
+  lg={X,Y};
+  let o='';
+  for(let v=y0;v<=y1+st/2;v+=st)o+=`<line x1="46" x2="308" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="41" y="${Y(v)+4}" text-anchor="end">${+v.toPrecision(4)}</text>`;
+  for(let i=0;i<=4;i++){const a=p.a1+span*i/4;o+=`<text x="${X(a)}" y="204" text-anchor="middle">${+a.toFixed(1)}</text>`}
+  o+=`<text x="308" y="222" text-anchor="end">角度 (°)　左が閉じ側</text><text x="2" y="10">荷重 (N)</text>
+  <polyline fill="none" stroke="var(--ref)" stroke-width="2" stroke-dasharray="5 4" points="${as.map((a,i)=>X(a)+','+Y(gs[i])).join(' ')}"/>
+  <line x1="${X(p.a1)}" y1="${Y(p.Pc)}" x2="${X(p.a0)}" y2="${Y(p.Po)}" stroke="var(--acc)" stroke-width="2.5"/>
+  <circle cx="${X(p.a1)}" cy="${Y(p.Pc)}" r="4.5" fill="var(--fg)"/><circle cx="${X(p.a0)}" cy="${Y(p.Po)}" r="4.5" fill="var(--fg)"/>
+  <path id="sop" d="M0 -6L6 0L0 6L-6 0Z" fill="var(--hot)"/>`;
+  $('load').innerHTML=o;
+  $('springEq').textContent=`ばねトルク: 閉じ角時 ${(p.Pc*b).toFixed(2)} N·m、開き角時 ${(p.Po*b).toFixed(2)} N·m`;
+}
+// 側面図のねじりコイルばね(コイル中心はヒンジ軸)
+function springArt(hx,hy,k,a){
+  // コイルは小さくなりすぎないように描く。作用点はヒンジから √(長さ²+半径²) のカバー上
+  const R=Math.max(p.sr*k,11),d=Math.max(Math.hypot(p.sb,p.sr)*k,R*1.15),rad=a*Math.PI/180;
+  const at=(t,r)=>[hx+r*Math.cos(t),hy-r*Math.sin(t)];
+  const Q=at(rad,d),ta=rad+Math.acos(R/d),T=at(ta,R);
+  const len=Math.hypot(Q[0]-T[0],Q[1]-T[1]),u=[(Q[0]-T[0])/len,(Q[1]-T[1])/len];
+  const n=[u[1],-u[0]]; // 腕の法線(開く向き)
+  const off=(P,v)=>[P[0]+n[0]*v,P[1]+n[1]*v];
+  const line=(A,B,attr)=>`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" ${attr}/>`;
+  const wire='stroke="var(--fg)" stroke-width="3" fill="none" stroke-linecap="round"';
+  const dim='stroke="var(--fg)" stroke-width="1"';
+  const head=(P,dir)=>`<path d="M${P}L${[P[0]+u[0]*9*dir+n[0]*3.5,P[1]+u[1]*9*dir+n[1]*3.5]}L${[P[0]+u[0]*9*dir-n[0]*3.5,P[1]+u[1]*9*dir-n[1]*3.5]}Z" fill="var(--fg)"/>`;
+  const D1=off(T,22),D2=off(Q,22),mid=off([(T[0]+Q[0])/2,(T[1]+Q[1])/2],30);
+  const fx=hx+Math.max(p.sb*k,R+20);
+  return `<circle cx="${hx}" cy="${hy}" r="${R}" ${wire}/><circle cx="${hx}" cy="${hy}" r="${R-3}" fill="none" stroke="var(--fg)" stroke-width="1.5"/>
+  ${line(T,Q,wire)}
+  <path d="M${hx} ${hy+R}H${fx}" ${wire}/><path d="M${fx-8} ${hy+R+2}l-7 12h14z" fill="var(--panel)" stroke="var(--fg)"/>
+  ${line(T,off(T,28),dim)}${line(Q,off(Q,28),dim)}${line(D1,D2,dim)}${head(D1,1)}${head(D2,-1)}
+  <text x="${mid[0]}" y="${mid[1]}" text-anchor="${n[0]<-0.3?'end':n[0]>0.3?'start':'middle'}" style="font-size:12px;fill:var(--fg)">作用点の長さ ${p.sb}</text>
+  ${line(off(Q,-42),off(Q,-9),'stroke="var(--hot)" stroke-width="2.5"')}
+  <path d="M${Q}L${[Q[0]-n[0]*11+u[0]*5,Q[1]-n[1]*11+u[1]*5]}L${[Q[0]-n[0]*11-u[0]*5,Q[1]-n[1]*11-u[1]*5]}Z" fill="var(--hot)"/>
+  <text x="${off(Q,-48)[0]+8}" y="${off(Q,-48)[1]}" style="font-size:13px;fill:var(--hot)">P = ${load(p,a).toFixed(1)} N</text>
+  <text x="${hx-30}" y="${hy+38}" text-anchor="end" style="font-size:13px;fill:var(--fg)">ねじりコイルばね</text>`;
+}
+function curveData(){
+  const d=fit(p);
+  $('warn').textContent=d.error||d.warn;$('eq').textContent=d.error?'':d.eq+`　[n: rpm, T: N·m]　0rpmのトルク: ${d.T(0).toFixed(3)} N·m`;
+  if(d.error){cv=null;$('curve').innerHTML='';return}
+  const used=Math.max(0,...cur.pts.map(q=>Math.abs(q.w)/6));
+  const nice=v=>{const m=10**Math.floor(Math.log10(v/4));return m*[1,2,2.5,5,10].find(k=>k*m>=v/4)};
+  let xm=Math.max(p.n3*1.3,p.damp?used*1.1:0),ns=Array.from({length:121},(_,i)=>xm*i/120);
+  let ym=Math.max(p.T3,...ns.map(d.T))*1.1;
+  const xs=nice(xm),ys=nice(ym);xm=xs*4;ym=ys*4;
+  const X=n=>42+n/xm*266,Y=v=>190-v/ym*178;
+  cv={d,X,Y};
+  let o='';
+  for(let i=0;i<=4;i++){const v=ys*i,n=xs*i;
+    o+=`<line x1="42" x2="308" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="37" y="${Y(v)+4}" text-anchor="end">${+v.toPrecision(3)}</text><text x="${X(n)}" y="205" text-anchor="middle">${+n.toPrecision(3)}</text>`}
+  o+=`<text x="308" y="222" text-anchor="end">回転速度 (rpm)</text><text x="2" y="9">N·m</text>`;
+  const line=(a,b,dash)=>`<polyline fill="none" stroke="var(--acc)" stroke-width="2" ${dash?'stroke-dasharray="5 4"':''} points="${Array.from({length:61},(_,i)=>{const n=a+(b-a)*i/60;return X(n).toFixed(1)+','+Y(d.T(n)).toFixed(1)}).join(' ')}"/>`;
+  o+=line(0,p.n1,true)+line(p.n1,p.n3,false)+line(p.n3,xm,true);
+  for(const i of [1,2,3])o+=`<circle cx="${X(p['n'+i])}" cy="${Y(p['T'+i])}" r="4.5" fill="var(--fg)"/>`;
+  o+=`<path id="op" d="M0 -6L6 0L0 6L-6 0Z" fill="var(--hot)"/>`;
+  $('curve').innerHTML=o;
+}
+function operating(s){
+  const m=$('op');if(!m||!cv)return;
+  const n=Math.abs(s.w)/6,on=p.damp&&s.a<=p.ad&&works(p,p.open?s.w<0:s.w>=0);
+  m.setAttribute('transform',`translate(${cv.X(n)} ${cv.Y(on?cv.d.T(n):0)})`);
+  m.style.display=p.damp?'':'none';
+}
+function chart(){
+  const k=$('metric').value,sets=ref?[ref,cur]:[cur];
+  let tm=Math.max(.1,...sets.map(s=>s.end)),lo=0,hi=0;
+  sets.forEach(s=>s.pts.forEach(q=>{lo=Math.min(lo,q[k]);hi=Math.max(hi,q[k])}));
+  if(hi-lo<1e-6)hi=1;
+  const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),step=m*[1,2,5,10].find(v=>v*m>=raw);
+  lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+  sx=x=>52+x/tm*534;const sy=y=>225-(y-lo)/(hi-lo)*210;
+  let o='';
+  for(let v=lo;v<=hi+step/2;v+=step)o+=`<line x1="52" x2="586" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)"/><text x="46" y="${sy(v)+4}" text-anchor="end">${+v.toFixed(3)}</text>`;
+  for(let i=0;i<=5;i++)o+=`<text x="${sx(tm*i/5)}" y="242" text-anchor="middle">${(tm*i/5).toFixed(2)}</text>`;
+  o+=`<text x="586" y="257" text-anchor="end">時間 (s)</text>`;
+  sets.forEach(s=>{o+=`<polyline fill="none" stroke-width="2" ${s===cur?'stroke="var(--acc)"':'stroke="var(--ref)" stroke-dasharray="6 4"'} points="${s.pts.map(q=>sx(q.t).toFixed(1)+','+sy(q[k]).toFixed(1)).join(' ')}"/>`});
+  o+=`<line id="cursor" y1="15" y2="225" x1="${sx(t)}" x2="${sx(t)}" stroke="var(--hot)"/>`;
+  $('chart').innerHTML=o;$('chart').tm=tm;
+}
+function seek(ev){
+  const b=$('chart').getBoundingClientRect(),x=(ev.clientX-b.left)/b.width*600;
+  t=Math.min(cur.end,Math.max(0,(x-52)/534*$('chart').tm));playing=false;label();view();
+  const s=at(cur,t);$('hover').textContent=`${t.toFixed(2)} s: 角度 ${s.a.toFixed(1)}°、角速度 ${s.w.toFixed(0)}°/s、先端速度 ${s.v.toFixed(2)} m/s`;
+}
+$('chart').addEventListener('pointermove',seek);$('chart').addEventListener('pointerdown',seek);
+const label=()=>$('play').textContent=playing?'一時停止':'再生';
+$('play').onclick=()=>{playing=!playing;if(playing&&t>=cur.end)t=0;label()};
+$('scrub').oninput=e=>{playing=false;label();t=e.target.value/1000*cur.end;view()};
+$('metric').onchange=()=>{chart();view()};
+$('keep').onclick=()=>{ref=cur;chart()};
+$('clear').onclick=()=>{ref=null;chart()};
+$('preset').onchange=e=>{const v=+e.target.value;p.damp=!!(v&1);p.spring=!!(v&2);sync();update()};
+$('solve').onclick=()=>{
+  const target=parseFloat($('target').value),msg=s=>$('solveMsg').textContent=s;
+  if(!(target>0))return msg('0より大きい速度を入力してください。');
+  if(p.a1>=p.a0)return msg('閉じ角は開き角より小さい値にしてください。');
+  const d=fit(p);if(d.error)return msg(d.error);
+  if(!works(p,!p.open))return msg('ダンパーがこの動作の向きに作動しない設定です。作動方向を変えてください。');
+  const zero=sim({...p,damp:false,e:0});
+  if(!zero.hit)return msg('ダンパーなしでも終点の角度に届かないため、逆算できません。角度、初速、操作力、ばね、摩擦を見直してください。');
+  if(zero.hit.v<=target)return msg(`ダンパーなしで ${zero.hit.v.toFixed(2)} m/s なので、ダンパーは不要です。`);
+  const scaled=k=>({T1:p.T1*k,T2:p.T2*k,T3:p.T3*k});
+  const run=k=>sim({...p,...scaled(k),damp:true,e:0});
+  let lo=0,hi=1;
+  const ok=r=>!r.hit||r.hit.v<=target;
+  while(hi<1024&&!ok(run(hi)))hi*=2;
+  for(let i=0;i<22;i++){const m=(lo+hi)/2;ok(run(m))?hi=m:lo=m}
+  const r=run(hi);
+  if(!r.hit||r.hit.v>target*1.02)return msg('目標を満たすトルクが見つかりません。倍率を上げると0rpmのトルクも増え、終点の角度に届かなくなる場合があります。目標を上げるか、特性の形やダンパー作動開始角を見直してください。');
+  const up=v=>Math.ceil(v*1000)/1000,t=scaled(hi);
+  const next={T1:up(t.T1),T2:up(t.T2),T3:up(t.T3)};
+  if(!sim({...p,...next,damp:true,e:0}).hit)return msg('目標速度まで下げると30秒以内に終点の角度に届きません。目標を上げてください。');
+  Object.assign(p,next,{damp:true});sync();update();
+  msg(`トルクを ${hi.toFixed(2)} 倍にして反映しました(${next.T1} / ${next.T2} / ${next.T3} N·m、衝突速度 ${cur.hit.v.toFixed(2)} m/s、${cur.hit.t.toFixed(2)} 秒)。`);
+};
+$('copy').onclick=()=>{
+  const text='time_s,angle_deg,speed_deg_s,tip_speed_m_s,air_drag_Nm\n'+cur.pts.map(q=>[q.t.toFixed(4),q.a.toFixed(3),q.w.toFixed(2),q.v.toFixed(4),q.air.toFixed(5)].join(',')).join('\n');
+  const fail=()=>{const a=$('csv');a.hidden=false;a.value=text;a.select();$('copyMsg').textContent='選択した内容を手動でコピーしてください。'};
+  navigator.clipboard?navigator.clipboard.writeText(text).then(()=>$('copyMsg').textContent='コピーしました',fail):fail();
+};
+let last=0,hold=0;
+function loop(now){
+  const d=Math.min(.05,(now-last)/1000);last=now;
+  if(playing){
+    if(t>=cur.end){hold+=d;if(hold>1){t=0;hold=0;view()}}
+    else{t=Math.min(cur.end,t+d*$('rate').value);view()}
+  }
+  requestAnimationFrame(loop);
+}
+sync();update();label();requestAnimationFrame(loop);
+</script>
+
+</body></html>
