@@ -1,4 +1,28 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style id="tech-art-entry-style">
+
+#tech-art-entry-notice { max-width:620px; margin:8vh auto; padding:30px 22px; background:#fff; border:1px solid #cad7c5; border-radius:8px; text-align:center; font:16px/1.7 system-ui,sans-serif; color:#172616; }
+#tech-art-entry-notice h1 { font-size:23px; margin:0 0 14px; }
+#tech-art-entry-notice p { color:#536650; margin:0 0 22px; }
+#tech-art-entry-notice a { display:inline-block; padding:12px 20px; border-radius:5px; background:#518222; color:#fff; text-decoration:none; font-weight:700; }
+body.tech-art-entry-allowed #tech-art-entry-notice { display:none !important; }
+</style>
+<script id="tech-art-entry-check">
+(function () {
+  var allowed = new URLSearchParams(window.location.search).get('from') === 'tech-art';
+  if (allowed) document.documentElement.classList.add('tech-art-entry-allowed');
+  else document.documentElement.classList.add('tech-art-entry-direct');
+})();
+</script>
+<style>
+html:not(.tech-art-entry-allowed) main { display:none !important; }
+html.tech-art-entry-allowed #tech-art-entry-notice { display:none !important; }
+</style>
+</head><body><div id="tech-art-entry-notice" role="region" aria-label="ご利用案内">
+  <h1>Tech-Art Labからご利用ください</h1>
+  <p>ヒンジカバー開閉速度シミュレーターは、Tech-Art Labの紹介ページからお開きください。</p>
+  <a href="https://tech-art.tech/tool/hinge-cover-simulator/">Tech-Art Labのページへ戻る</a>
+</div>
+
 <title>ヒンジカバー開閉速度シミュレーター</title>
 <meta name="claude:search" content="ヒンジで開くフタやカバーの開閉時の角速度と先端速度を計算するシミュレーター。開き側と閉じ側を選べる。質量、寸法、ダンパー、ばね、摩擦を変えると側面図のアニメーションとグラフが更新される。目標の衝突速度に必要なダンパー係数も求められる。">
 <meta name="claude:viewport-fit-sides" content="cover">
