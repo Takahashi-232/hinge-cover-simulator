@@ -82,6 +82,11 @@ button:hover{border-color:var(--acc)}
 }
 @media(max-width:380px){.f{grid-template-columns:minmax(0,1fr) 78px}.res{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}}
 </style>
+<style id="pdf-save-style">
+.save{display:flex;justify-content:flex-end;margin-top:14px}
+#savePdf{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;padding:8px 18px}
+@media(max-width:780px){#savePdf{width:100%;min-height:44px}}
+</style>
 <main>
 <h1>ヒンジカバー開閉速度シミュレーター</h1>
 <p>カバーが開く、または閉じるときの動きと、ストッパーに当たる瞬間の速度を計算します。</p>
@@ -141,6 +146,7 @@ button:hover{border-color:var(--acc)}
 <div class="res" id="res"></div>
 <h2 style="margin:14px 0 8px">空気抵抗</h2>
 <div class="res" id="airRes"></div>
+<div class="save"><button id="savePdf" type="button">計算結果を保存（PDF）</button></div>
 </section>
 <section>
 <div class="row" style="justify-content:space-between;margin-bottom:6px">
@@ -520,6 +526,123 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 sync();update();label();requestAnimationFrame(loop);
+</script>
+
+<script id="pdf-save">
+/* 計算結果をA4 1ページのPDFに保存(計算ロジックは変更しない) */
+(()=>{
+const FONT='"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,"Noto Sans JP",sans-serif';
+const COL={'--bg':'#F4F8F2','--panel':'#ffffff','--fg':'#172616','--mute':'#536650','--line':'#cad7c5','--acc':'#518222','--hot':'#bd5c23','--ref':'#82947b'};
+const W=1654,H=2339,M=70;
+/* 画面のSVGを文字列にする(CSS変数は色に置き換え、動作点の印は除く) */
+function svgSource(id){
+  const el=$(id).cloneNode(true),vb=$(id).viewBox.baseVal;
+  el.querySelectorAll('#cursor,#op,#sop').forEach(e=>e.remove());
+  const body=new XMLSerializer().serializeToString(el).replace(/^<svg[^>]*>|<\/svg>$/g,'').replace(/var\((--[a-z]+)\)/g,(m,k)=>COL[k]||'#000');
+  return{w:vb.width,h:vb.height,src:`<svg xmlns="http://www.w3.org/2000/svg" width="${vb.width*3}" height="${vb.height*3}" viewBox="0 0 ${vb.width} ${vb.height}"><style>text{font-family:${FONT.replace(/"/g,"'")};font-size:11px;fill:${COL['--mute']}}</style>${body}</svg>`};
+}
+const image=s=>new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok({...s,i});i.onerror=ng;i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.src)});
+function wrap(g,text,w){const out=[];let s='';for(const ch of text){if(s&&g.measureText(s+ch).width>w){out.push(s);s=ch}else s+=ch}out.push(s);return out}
+function table(g,x,y,w,title,rows){
+  g.fillStyle=COL['--acc'];g.fillRect(x,y,w,36);g.fillStyle='#fff';g.font='bold 22px '+FONT;g.textAlign='left';g.fillText(title,x+10,y+25);y+=36;
+  for(const [label,value,strong] of rows){
+    g.font=(strong?'bold ':'')+'19px '+FONT;const vw=g.measureText(value).width;
+    g.font='19px '+FONT;const lines=wrap(g,label,w-vw-34),h=lines.length*23+6;
+    g.fillStyle=COL['--fg'];g.textAlign='left';lines.forEach((s,i)=>g.fillText(s,x+8,y+21+i*23));
+    g.textAlign='right';g.font=(strong?'bold ':'')+'19px '+FONT;g.fillStyle=strong?COL['--hot']:COL['--fg'];g.fillText(value,x+w-8,y+21);
+    y+=h;g.fillStyle='#dde5da';g.fillRect(x,y-1,w,1);
+  }
+  return y;
+}
+function note(g,x,y,w,text,color){
+  if(!text)return y;g.textAlign='left';g.font='17px '+FONT;g.fillStyle=color||COL['--mute'];
+  for(const s of wrap(g,text,w)){y+=23;g.fillText(s,x,y)}return y;
+}
+function conditions(){
+  const rows=[['動作',p.open?'開き側':'閉じ側'],['条件選択',P[kind()]]];
+  for(const [key,label] of F){if(!p.open&&(key==='Fh'||key==='Fb'))continue;rows.push([label,String(p[key])])}
+  return rows;
+}
+const tiles=id=>[...$(id).children].map(d=>{const [label,value,unit]=[...d.children].map(e=>e.textContent);return[label,value==='—'?value:`${value} ${unit.replace(/^m\/s\(/,'m/s (')}`,d.classList.contains('main')]});
+function toBlob(jpg){
+  const enc=new TextEncoder(),parts=[],off=[];let len=0;
+  const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  const obj=(n,dict,stream)=>{off[n]=len;put(`${n} 0 obj\n${dict}\n`);if(stream){put('stream\n');put(stream);put('\nendstream\n')}put('endobj\n')};
+  const pw=595.28,ph=841.89,content=`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  put('%PDF-1.4\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  obj(4,`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`,jpg);
+  obj(5,`<< /Length ${content.length} >>`,content);
+  const x=len;
+  put('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(n=>String(off[n]).padStart(10,'0')+' 00000 n \n').join(''));
+  put(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+/* 図は開き角と閉じ角の中間を通る時刻の姿勢で出力し、画面は元の状態に戻す */
+function figures(){
+  const keepT=t,metric=$('metric').value,mid=(p.a0+p.a1)/2;
+  const hitMid=cur.pts.find(q=>p.open?q.a>=mid:q.a<=mid);
+  t=hitMid?hitMid.t:cur.end/2;view();
+  const list={view:['側面図',svgSource('view')]};
+  for(const [k,title] of [['v','先端速度 (m/s)'],['a','角度 (°)']]){$('metric').value=k;chart();list[k]=[title,svgSource('chart')]}
+  if(p.damp&&cv)list.curve=['ダンパーの速度特性',svgSource('curve')];
+  if(p.spring&&lg)list.load=['ばね荷重',svgSource('load')];
+  $('metric').value=metric;t=keepT;chart();view();
+  return list;
+}
+async function save(){
+  if(['damper','spring','invalid'].includes(cur.status)){alert('入力値を確認してください。計算できない状態では保存できません。');return}
+  const figs=figures();
+  const results={status:$('status').textContent,res:tiles('res'),air:tiles('airRes')};
+  const eq=$('eq').textContent,warn=$('warn').textContent,springEq=$('springEq').textContent,springWarn=$('springWarn').textContent,compare=!!ref;
+  const conds=conditions();
+  const damper=p.damp?[...[1,2,3].map(i=>[`点${i}`,`${p['n'+i]} rpm ／ ${p['T'+i]} N·m`]),['作動方向',$('dmode').selectedOptions[0].text],['近似曲線',$('mode').selectedOptions[0].text]]:[['ダンパー','使わない']];
+  const spring=p.spring?[['作用点の長さ (mm)',String(p.sb)],['コイル半径 (mm)',String(p.sr)],['開き角時の荷重 (N)',String(p.Po)],['閉じ角時の荷重 (N)',String(p.Pc)]]:[['ねじりコイルばね','使わない']];
+  const names=Object.keys(figs),imgs=await Promise.all(names.map(k=>image(figs[k][1])));
+  const fig=Object.fromEntries(names.map((k,i)=>[k,{title:figs[k][0],...imgs[i]}]));
+
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  const now=new Date(),z=n=>String(n).padStart(2,'0'),day=`${now.getFullYear()}-${z(now.getMonth()+1)}-${z(now.getDate())}`;
+  g.fillStyle=COL['--acc'];g.fillRect(M,50,W-2*M,6);
+  g.fillStyle=COL['--fg'];g.textAlign='left';g.font='bold 38px '+FONT;g.fillText('ヒンジカバー開閉速度 計算書',M,106);
+  g.textAlign='right';g.font='18px '+FONT;g.fillStyle=COL['--mute'];g.fillText(`作成日 ${day}`,W-M,106);
+  const cw=(W-2*M-30)/2,rx=M+cw+30;
+  let a=table(g,M,126,cw,'条件',conds);
+  let b=table(g,rx,126,cw,'計算結果',[...results.res]);
+  g.textAlign='left';g.fillStyle=COL['--fg'];g.font='bold 20px '+FONT;
+  for(const s of wrap(g,results.status,cw)){b+=28;g.fillText(s,rx,b)}
+  b=table(g,rx,b+14,cw,'空気抵抗',results.air);
+  b=table(g,rx,b+14,cw,'ダンパー特性',damper);
+  if(p.damp){b=note(g,rx,b,cw,eq);b=note(g,rx,b,cw,warn,COL['--hot'])}
+  b=table(g,rx,b+14,cw,'ねじりコイルばね',spring);
+  if(p.spring){b=note(g,rx,b,cw,springEq);b=note(g,rx,b,cw,springWarn,COL['--hot'])}
+  let y=Math.max(a,b)+20;
+
+  // 図: 側面図は左の条件表の下にも広げず、2列で並べて残りの高さに収める
+  const rows=[['view','v'],['a',fig.curve?'curve':fig.load?'load':null],...(fig.curve&&fig.load?[['load',null]]:[])];
+  const foot=64,head=30,natural=rows.map(r=>Math.max(...r.filter(k=>k&&fig[k]).map(k=>Math.min(cw*fig[k].h/fig[k].w,500))));
+  const scale=Math.min(1,(H-foot-y-rows.length*(head+10))/natural.reduce((s,v)=>s+v,0));
+  rows.forEach((r,i)=>{
+    const h=natural[i]*scale;
+    r.forEach((k,j)=>{if(!k)return;const d=fig[k],x=M+j*(cw+30),s=Math.min(cw/d.w,h/d.h);
+      g.fillStyle=COL['--fg'];g.textAlign='center';g.font='bold 20px '+FONT;g.fillText(d.title,x+cw/2,y+22);
+      g.drawImage(d.i,x+(cw-d.w*s)/2,y+head,d.w*s,d.h*s)});
+    y+=h+head+10;
+  });
+  g.textAlign='left';g.font='16px '+FONT;g.fillStyle=COL['--mute'];
+  g.fillText(`側面図は開き角と閉じ角の中間の姿勢です。グラフの横軸は時間 (s)。${compare?'グラフの破線は比較用の条件、実線が上記の条件です。':''}`,M,H-44);
+  g.fillText('設計値は実機の測定で確認してください。',M,H-20);
+
+  const bin=atob(c.toDataURL('image/jpeg',0.92).split(',')[1]);
+  const link=document.createElement('a');link.href=URL.createObjectURL(toBlob(Uint8Array.from(bin,s=>s.charCodeAt(0))));
+  link.download=`ヒンジカバー開閉速度計算書_${day.replace(/-/g,'')}.pdf`;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+}
+$('savePdf').onclick=()=>save().catch(e=>{console.error(e);alert('PDFを作成できませんでした。')});
+})();
 </script>
 
 </body></html>
